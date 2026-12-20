@@ -16,6 +16,7 @@ function getAnimeTitle() {
     const title = document.title;
 
     return title
+        .replace(/^\s*Nonton\s+/i, "")
         .replace(/\s+Episode\s+\d+.*$/i, "")
         .replace(/\s+-\s+Nonton Anime ID.*$/i, "")
         .replace(/\s+Sub Indo.*$/i, "")
@@ -150,55 +151,74 @@ function getActivityKey(animeData) {
     return "unknown";
 }
 
+// Timer is kept per activity (anime/episode URL) and expires if the
+// activity was not seen for this long. Discord-RPC-Extension requests
+// the presence every 15s, so this must stay well above 15000.
+const START_TIME_EXPIRE_MS = 30 * 1000;
+
 async function getPersistentStartTime(animeData) {
     const activityKey = getActivityKey(animeData);
 
     const storageKey =
         `nontonanimeid_rpc_start:${activityKey}`;
 
+    const now = Date.now();
+
     const result = await chrome.storage.local.get(
         storageKey
     );
 
-    const savedTimestamp = result[storageKey];
+    const saved = result[storageKey];
 
-    if (savedTimestamp) {
-        const parsedTimestamp = Number(
-            savedTimestamp
-        );
+    if (saved && typeof saved === "object") {
+        const start = Number(saved.start);
+        const lastSeen = Number(saved.lastSeen);
 
         if (
-            Number.isFinite(parsedTimestamp) &&
-            parsedTimestamp > 0
+            Number.isFinite(start) &&
+            start > 0 &&
+            Number.isFinite(lastSeen) &&
+            now - lastSeen <= START_TIME_EXPIRE_MS
         ) {
+            await chrome.storage.local.set({
+                [storageKey]: {
+                    start: start,
+                    lastSeen: now
+                }
+            });
+
             console.log(
                 "[NontonAnimeID RPC] Resuming activity:",
                 activityKey,
-                parsedTimestamp
+                start
             );
 
-            return Math.floor(
-                parsedTimestamp / 1000
-            );
+            return start;
         }
     }
 
-    const newTimestamp = Date.now();
-
     await chrome.storage.local.set({
-        [storageKey]: newTimestamp
+        [storageKey]: {
+            start: now,
+            lastSeen: now
+        }
     });
 
     console.log(
         "[NontonAnimeID RPC] New activity timestamp:",
         activityKey,
-        newTimestamp
+        now
     );
 
-    return Math.floor(
-        newTimestamp / 1000
-    );
+    return now;
 }
+
+// Small logo shown on the corner of the poster.
+// SMALL_IMAGE_KEY is either the name of an asset uploaded in the Discord
+// Developer Portal (Rich Presence > Art Assets) or a direct image URL.
+const SMALL_IMAGE_KEY =
+    "https://i0.wp.com/s13.nontonanimeid.boats/wp-content/uploads/2019/09/favicon.png";
+const SMALL_IMAGE_TEXT = "NontonAnimeID";
 
 async function createPresence(animeData) {
     const startTimestamp =
@@ -216,9 +236,7 @@ async function createPresence(animeData) {
 
             type: 3,
 
-            timestamps: {
-                start: startTimestamp
-            },
+            startTimestamp: startTimestamp,
 
             largeImageKey: "idle",
             largeImageText: "NontonAnimeID",
@@ -236,15 +254,16 @@ async function createPresence(animeData) {
 
             type: 3,
 
-            timestamps: {
-                start: startTimestamp
-            },
+            startTimestamp: startTimestamp,
 
             largeImageKey:
                 animeData.poster || "idle",
 
             largeImageText:
                 animeData.title || "NontonAnimeID",
+
+            smallImageKey: SMALL_IMAGE_KEY,
+            smallImageText: SMALL_IMAGE_TEXT,
 
             instance: true
         };
@@ -268,15 +287,16 @@ async function createPresence(animeData) {
 
             type: 3,
 
-            timestamps: {
-                start: startTimestamp
-            },
+            startTimestamp: startTimestamp,
 
             largeImageKey:
                 animeData.poster || "idle",
 
             largeImageText:
                 animeData.title || "NontonAnimeID",
+
+            smallImageKey: SMALL_IMAGE_KEY,
+            smallImageText: SMALL_IMAGE_TEXT,
 
             largeImageUrl:
                 animeData.url,
@@ -299,9 +319,7 @@ async function createPresence(animeData) {
 
         type: 3,
 
-        timestamps: {
-            start: startTimestamp
-        },
+        startTimestamp: startTimestamp,
 
         largeImageKey: "idle",
 
@@ -368,7 +386,7 @@ const discordRpcExtensionId =
 chrome.runtime.sendMessage(
     discordRpcExtensionId,
     {
-        mode: "active"
+        mode: "passive"
     },
     function(response) {
         if (chrome.runtime.lastError) {

@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "NontonAnimeID Discord RPC",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Discord Rich Presence integration for NontonAnimeID.",
     "permissions": [
         "storage"
@@ -28,6 +28,25 @@
             "js": [
                 "content.js"
             ],
+            "run_at": "document_idle"
+        },
+        {
+            "matches": [
+                "https://s13.nontonanimeid.boats/*"
+            ],
+            "js": [
+                "player-focus.js"
+            ],
+            "run_at": "document_idle"
+        },
+        {
+            "matches": [
+                "https://*.kotakanimeid.link/*"
+            ],
+            "js": [
+                "player-frame.js"
+            ],
+            "all_frames": true,
             "run_at": "document_idle"
         }
     ]
