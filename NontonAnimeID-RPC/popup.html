@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NontonAnimeID RPC</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            width: 260px;
+            padding: 20px;
+            background: #0f0c29;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            text-align: center;
+        }
+
+        .title {
+            margin-bottom: 5px;
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .subtitle {
+            margin-bottom: 18px;
+            color: #aaa;
+            font-size: 12px;
+        }
+
+        .status {
+            margin-bottom: 12px;
+            font-size: 13px;
+        }
+
+        .toggle {
+            width: 100%;
+            padding: 11px 15px;
+            border: 0;
+            border-radius: 8px;
+            background: #6a11cb;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .toggle:hover {
+            background: #7b25dc;
+        }
+
+        .toggle.off {
+            background: #444;
+        }
+
+        .toggle.off:hover {
+            background: #555;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="title">NontonAnimeID RPC</div>
+        <div class="subtitle">Discord Rich Presence</div>
+
+        <div class="status" id="status">
+            RPC: ON
+        </div>
+
+        <button class="toggle" id="toggle">
+            RPC ON
+        </button>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

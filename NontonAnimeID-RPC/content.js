@@ -1,0 +1,388 @@
+function getPageType() {
+    const pathname = window.location.pathname;
+
+    if (/^\/anime\/[^/]+\/?$/i.test(pathname)) {
+        return "anime";
+    }
+
+    if (/-episode-\d+\/?$/i.test(pathname)) {
+        return "streaming";
+    }
+
+    return "search";
+}
+
+function getAnimeTitle() {
+    const title = document.title;
+
+    return title
+        .replace(/\s+Episode\s+\d+.*$/i, "")
+        .replace(/\s+-\s+Nonton Anime ID.*$/i, "")
+        .replace(/\s+Sub Indo.*$/i, "")
+        .trim();
+}
+
+function getEpisode() {
+    const match = window.location.pathname.match(/-episode-(\d+)/i);
+
+    return match ? match[1] : null;
+}
+
+function getAnimeSlug() {
+    const streamingMatch = window.location.pathname.match(
+        /^\/(.+)-episode-\d+\/?$/i
+    );
+
+    if (streamingMatch) {
+        return streamingMatch[1];
+    }
+
+    const animePageMatch = window.location.pathname.match(
+        /^\/anime\/([^/]+)\/?$/i
+    );
+
+    if (animePageMatch) {
+        return animePageMatch[1];
+    }
+
+    return null;
+}
+
+function getSearchQuery() {
+    const params = new URLSearchParams(window.location.search);
+    const query = params.get("s");
+
+    return query ? query.trim() : null;
+}
+
+async function getAnimePoster(slug) {
+    if (!slug) {
+        return null;
+    }
+
+    const animePageUrl = `${window.location.origin}/anime/${slug}/`;
+
+    try {
+        const response = await fetch(animePageUrl);
+
+        if (!response.ok) {
+            console.error(
+                "[NontonAnimeID RPC] Failed to fetch Anime Page:",
+                response.status
+            );
+
+            return null;
+        }
+
+        const html = await response.text();
+
+        const parser = new DOMParser();
+        const animeDocument = parser.parseFromString(
+            html,
+            "text/html"
+        );
+
+        const poster = animeDocument.querySelector(
+            ".anime-card__sidebar img"
+        );
+
+        if (!poster) {
+            console.warn(
+                "[NontonAnimeID RPC] Anime poster not found:",
+                animePageUrl
+            );
+
+            return null;
+        }
+
+        return poster.src;
+    } catch (error) {
+        console.error(
+            "[NontonAnimeID RPC] Error fetching Anime Page:",
+            error
+        );
+
+        return null;
+    }
+}
+
+async function getAnimeData() {
+    const pageType = getPageType();
+
+    const title = getAnimeTitle();
+    const episode = getEpisode();
+    const slug = getAnimeSlug();
+    const searchQuery = getSearchQuery();
+
+    let poster = null;
+
+    if (
+        pageType === "anime" ||
+        pageType === "streaming"
+    ) {
+        poster = await getAnimePoster(slug);
+    }
+
+    return {
+        pageType,
+        title,
+        episode,
+        slug,
+        poster,
+        searchQuery,
+        url: window.location.href
+    };
+}
+
+function getActivityKey(animeData) {
+    if (animeData.pageType === "search") {
+        return `search:${animeData.searchQuery || "home"}`;
+    }
+
+    if (animeData.pageType === "anime") {
+        return `anime:${animeData.slug}`;
+    }
+
+    if (animeData.pageType === "streaming") {
+        return `streaming:${animeData.slug}:${animeData.episode}`;
+    }
+
+    return "unknown";
+}
+
+async function getPersistentStartTime(animeData) {
+    const activityKey = getActivityKey(animeData);
+
+    const storageKey =
+        `nontonanimeid_rpc_start:${activityKey}`;
+
+    const result = await chrome.storage.local.get(
+        storageKey
+    );
+
+    const savedTimestamp = result[storageKey];
+
+    if (savedTimestamp) {
+        const parsedTimestamp = Number(
+            savedTimestamp
+        );
+
+        if (
+            Number.isFinite(parsedTimestamp) &&
+            parsedTimestamp > 0
+        ) {
+            console.log(
+                "[NontonAnimeID RPC] Resuming activity:",
+                activityKey,
+                parsedTimestamp
+            );
+
+            return Math.floor(
+                parsedTimestamp / 1000
+            );
+        }
+    }
+
+    const newTimestamp = Date.now();
+
+    await chrome.storage.local.set({
+        [storageKey]: newTimestamp
+    });
+
+    console.log(
+        "[NontonAnimeID RPC] New activity timestamp:",
+        activityKey,
+        newTimestamp
+    );
+
+    return Math.floor(
+        newTimestamp / 1000
+    );
+}
+
+async function createPresence(animeData) {
+    const startTimestamp =
+        await getPersistentStartTime(animeData);
+
+    if (animeData.pageType === "search") {
+        const searchDetails =
+            animeData.searchQuery
+                ? `Searching ${animeData.searchQuery}`
+                : "Searching Anime";
+
+        return {
+            details: searchDetails,
+            state: "Jangan kepo bg ^-^",
+
+            type: 3,
+
+            timestamps: {
+                start: startTimestamp
+            },
+
+            largeImageKey: "idle",
+            largeImageText: "NontonAnimeID",
+
+            instance: true
+        };
+    }
+
+    if (animeData.pageType === "anime") {
+        return {
+            details:
+                animeData.title || "Anime",
+
+            state: "Read Anime Page",
+
+            type: 3,
+
+            timestamps: {
+                start: startTimestamp
+            },
+
+            largeImageKey:
+                animeData.poster || "idle",
+
+            largeImageText:
+                animeData.title || "NontonAnimeID",
+
+            instance: true
+        };
+    }
+
+    if (animeData.pageType === "streaming") {
+        return {
+            details:
+                animeData.title || "Anime",
+
+            detailsUrl:
+                animeData.url,
+
+            state:
+                animeData.episode
+                    ? `Episode ${animeData.episode}`
+                    : "Watching Anime",
+
+            stateUrl:
+                animeData.url,
+
+            type: 3,
+
+            timestamps: {
+                start: startTimestamp
+            },
+
+            largeImageKey:
+                animeData.poster || "idle",
+
+            largeImageText:
+                animeData.title || "NontonAnimeID",
+
+            largeImageUrl:
+                animeData.url,
+
+            buttons: [
+                {
+                    label: "Watch Here",
+                    url: animeData.url
+                }
+            ],
+
+            instance: true
+        };
+    }
+
+    return {
+        details: "Anime",
+
+        state: "Searching Anime",
+
+        type: 3,
+
+        timestamps: {
+            start: startTimestamp
+        },
+
+        largeImageKey: "idle",
+
+        largeImageText: "NontonAnimeID",
+
+        instance: true
+    };
+}
+
+getAnimeData().then(async (animeData) => {
+    console.log(
+        "[NontonAnimeID RPC] Anime data:"
+    );
+
+    console.log(animeData);
+
+    console.log(
+        "[NontonAnimeID RPC] Activity key:",
+        getActivityKey(animeData)
+    );
+
+    console.log(
+        "[NontonAnimeID RPC] Persistent start time:",
+        await getPersistentStartTime(animeData)
+    );
+});
+
+chrome.runtime.onMessage.addListener(
+    (info, sender, sendResponse) => {
+        console.log(
+            "[NontonAnimeID RPC] Presence requested:",
+            info
+        );
+
+        getAnimeData().then(async (animeData) => {
+            const presence =
+                await createPresence(animeData);
+
+            console.log(
+                "[NontonAnimeID RPC] Page type:",
+                animeData.pageType
+            );
+
+            console.log(
+                "[NontonAnimeID RPC] Sending presence:",
+                presence
+            );
+
+            sendResponse({
+                clientId:
+                    "1550738230020804688",
+
+                presence: presence
+            });
+        });
+
+        return true;
+    }
+);
+
+const discordRpcExtensionId =
+    "agnaejlkbiiggajjmnpmeheigkflbnoo";
+
+chrome.runtime.sendMessage(
+    discordRpcExtensionId,
+    {
+        mode: "active"
+    },
+    function(response) {
+        if (chrome.runtime.lastError) {
+            console.error(
+                "[NontonAnimeID RPC] Registration failed:",
+                chrome.runtime.lastError.message
+            );
+
+            return;
+        }
+
+        console.log(
+            "[NontonAnimeID RPC] Presence registered:",
+            response
+        );
+    }
+);
