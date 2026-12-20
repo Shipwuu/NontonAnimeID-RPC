@@ -1,2 +1,2 @@
 # NontonAnimeID-RPC
-dont talk what im using in, yk what i mean, just install it
+dont ask what im using to, yk what i mean, just install it
