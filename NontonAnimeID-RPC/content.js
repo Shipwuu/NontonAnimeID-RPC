@@ -124,6 +124,11 @@ async function getAnimeData() {
         poster = await getAnimePoster(slug);
     }
 
+    // Link to the anime detail page (same address getAnimePoster fetches).
+    const animeUrl = slug
+        ? `${window.location.origin}/anime/${slug}/`
+        : window.location.href;
+
     return {
         pageType,
         title,
@@ -131,6 +136,7 @@ async function getAnimeData() {
         slug,
         poster,
         searchQuery,
+        animeUrl,
         url: window.location.href
     };
 }
@@ -250,6 +256,9 @@ async function createPresence(animeData) {
             details:
                 animeData.title || "Anime",
 
+            detailsUrl:
+                animeData.animeUrl,
+
             state: "Read Anime Page",
 
             type: 3,
@@ -261,6 +270,9 @@ async function createPresence(animeData) {
 
             largeImageText:
                 animeData.title || "NontonAnimeID",
+
+            largeImageUrl:
+                animeData.animeUrl,
 
             smallImageKey: SMALL_IMAGE_KEY,
             smallImageText: SMALL_IMAGE_TEXT,
@@ -275,7 +287,7 @@ async function createPresence(animeData) {
                 animeData.title || "Anime",
 
             detailsUrl:
-                animeData.url,
+                animeData.animeUrl,
 
             state:
                 animeData.episode
@@ -299,7 +311,7 @@ async function createPresence(animeData) {
             smallImageText: SMALL_IMAGE_TEXT,
 
             largeImageUrl:
-                animeData.url,
+                animeData.animeUrl,
 
             buttons: [
                 {
